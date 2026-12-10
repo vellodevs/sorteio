@@ -1,7 +1,7 @@
 import { initializeApp } from "firebase/app";
 import { getFirestore } from "firebase/firestore";
 
-// Substitua com os dados reais que o Firebase te der ao criar o Web App
+// Suas credenciais reais copiadas do painel do Firebase
 const firebaseConfig = {
   apiKey: "AIzaSyA_TVgS0v64H8YAC1ag5vZvKwNodlvaQmg",
   authDomain: "sorteio-bc7eb.firebaseapp.com",

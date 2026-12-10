@@ -1,7 +1,6 @@
 import React, { useState, useEffect } from 'react';
 import { db } from './firebase';
-import { collection, addDoc, getDocs, onSnapshot, query, orderBy } from 'firebase/firestore';
-
+import { collection, addDoc, onSnapshot, query, orderBy } from 'firebase/firestore';
 interface Participante {
   id: string;
   nome: string;
