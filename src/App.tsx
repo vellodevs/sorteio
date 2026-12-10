@@ -1,4 +1,6 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
+import { db } from './firebase';
+import { collection, addDoc, getDocs, onSnapshot, query, orderBy } from 'firebase/firestore';
 
 interface Participante {
   id: string;
@@ -11,29 +13,53 @@ export function App() {
   const [participantes, setParticipantes] = useState<Participante[]>([]);
   
   const [isAdmin, setIsAdmin] = useState(false);
-  const [mostrarModalSenha, setMostrarModalSenha] = useState(false); // Novo estado para a caixinha de senha
-  const [senhaDigitada, setSenhaDigitada] = useState(''); // Guarda a senha com ****
+  const [mostrarModalSenha, setMostrarModalSenha] = useState(false);
+  const [senhaDigitada, setSenhaDigitada] = useState('');
   const [vencedor, setVencedor] = useState<Participante | null>(null);
+  const [carregando, setCarregando] = useState(false);
 
-  const handleCadastrar = (e: React.FormEvent) => {
+  // SINCRONIZAÇÃO EM TEMPO REAL COM O FIREBASE
+  useEffect(() => {
+    const q = query(collection(db, "participantes"), orderBy("numeroSorte", "asc"));
+    const unsubscribe = onSnapshot(q, (snapshot) => {
+      const lista: Participante[] = [];
+      snapshot.forEach((doc) => {
+        lista.push({ id: doc.id, ...doc.data() } as Participante);
+      });
+      setParticipantes(lista);
+    });
+    return () => unsubscribe();
+  }, []);
+
+  // CADASTRAR PARTICIPANTE NA NUVEM
+  const handleCadastrar = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!nome.trim()) return alert('Digite seu nome!');
 
-    let numeroAleatorio = Math.floor(Math.random() * 60) + 1;
-    while (participantes.some(p => p.numeroSorte === numeroAleatorio)) {
-      numeroAleatorio = Math.floor(Math.random() * 60) + 1;
+    setCarregando(true);
+    try {
+      // Evitar números duplicados na nuvem
+      let numeroAleatorio = Math.floor(Math.random() * 60) + 1;
+      while (participantes.some(p => p.numeroSorte === numeroAleatorio)) {
+        numeroAleatorio = Math.floor(Math.random() * 60) + 1;
+      }
+
+      await addDoc(collection(db, "participantes"), {
+        nome: nome.trim(),
+        numeroSorte: numeroAleatorio
+      });
+
+      setNome('');
+      alert('🎉 Cadastro realizado com sucesso! Boa sorte!');
+    } catch (error) {
+      console.error("Erro ao cadastrar: ", error);
+      alert('Erro ao salvar participante. Tente novamente.');
+    } finally {
+      setCarregando(false);
     }
-
-    const novoParticipante: Participante = {
-      id: Date.now().toString(),
-      nome: nome.trim(),
-      numeroSorte: numeroAleatorio
-    };
-
-    setParticipantes(prev => [...prev, novoParticipante]);
-    setNome('');
   };
 
+  // REALIZAR SORTEIO ENTRE OS INSCRITOS NA NUVEM
   const realizarSorteio = () => {
     if (participantes.length === 0) {
       return alert('Não há participantes cadastrados para o sorteio!');
@@ -45,10 +71,9 @@ export function App() {
     setVencedor(pessoaSorteada);
   };
 
-  // Validar a senha digitada no input de password
   const handleLoginAdmin = (e: React.FormEvent) => {
     e.preventDefault();
-    if (senhaDigitada === "2026@") { // <--- Altere sua senha aqui se quiser
+    if (senhaDigitada === "1234") { 
       setIsAdmin(true);
       setMostrarModalSenha(false);
       setSenhaDigitada('');
@@ -81,13 +106,13 @@ export function App() {
         </div>
       </div>
 
-      {/* BARRA DE NAVEGAÇÃO DE PAINEL */}
+      {/* BARRA DE NAVEGAÇÃO */}
       <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '25px', background: '#e2e8f0', padding: '10px 15px', borderRadius: '8px' }}>
-        <span style={{ fontSize: '13px', fontWeight: 'bold', color: '#334155' }}>🎟️ Sistema Oficial de Sorteio</span>
+        <span style={{ fontSize: '13px', fontWeight: 'bold', color: '#334155' }}>🎟️ Sorteio Ao Vivo via QR Code</span>
         <button 
           onClick={() => {
             if (!isAdmin) {
-              setMostrarModalSenha(true); // Abre a caixinha de senha em vez do prompt
+              setMostrarModalSenha(true);
             } else {
               setIsAdmin(false);
               setVencedor(null);
@@ -95,17 +120,17 @@ export function App() {
           }}
           style={{ padding: '8px 14px', background: '#1e3a8a', color: '#fff', border: 'none', borderRadius: '6px', cursor: 'pointer', fontSize: '12px', fontWeight: 'bold' }}
         >
-          {isAdmin ? "👤 Voltar para Participante" : "🔑 Painel do Organizador"}
+          {isAdmin ? "👤 Voltar para Inscrição" : "🔑 Painel do Organizador"}
         </button>
       </div>
 
-      {/* MODAL / CAIXINHA DE SENHA COM ASTERISCOS (****) */}
+      {/* MODAL DE SENHA ADMIN */}
       {mostrarModalSenha && (
         <div style={{ background: '#e0f2fe', border: '1px solid #7dd3fc', padding: '20px', borderRadius: '10px', marginBottom: '20px', textAlign: 'center' }}>
           <h4 style={{ margin: '0 0 10px 0', color: '#0369a1', fontSize: '15px' }}>🔒 Restrito ao Organizador</h4>
           <form onSubmit={handleLoginAdmin} style={{ display: 'flex', gap: '10px', justifyContent: 'center' }}>
             <input 
-              type="password" // <--- É ESTE O ATRIBUTO QUE DEIXA OS CARACTERES EM ****
+              type="password" 
               required 
               placeholder="Digite a senha..." 
               value={senhaDigitada}
@@ -128,7 +153,7 @@ export function App() {
         <div>
           <div style={{ background: '#fff', padding: '25px', borderRadius: '12px', boxShadow: '0 2px 4px rgba(0,0,0,0.02)', marginBottom: '20px', borderLeft: '4px solid #1d4ed8' }}>
             <h3 style={{ marginTop: 0, color: '#1e3a8a', fontSize: '16px' }}>Inscrição para o Sorteio</h3>
-            <p style={{ fontSize: '13px', color: '#64748b' }}>Digite seu nome para entrar na lista oficial de concorrentes voluntários.</p>
+            <p style={{ fontSize: '13px', color: '#64748b' }}>Insira seu nome para garantir sua participação ao vivo pelo celular.</p>
             
             <form onSubmit={handleCadastrar}>
               <div style={{ marginBottom: '15px' }}>
@@ -136,27 +161,28 @@ export function App() {
                 <input 
                   type="text" 
                   required 
+                  disabled={carregando}
                   value={nome} 
                   onChange={e => setNome(e.target.value)} 
-                  placeholder="Ex: João da Silva" 
+                  placeholder="Ex: Maria da Silva" 
                   style={{ width: '100%', padding: '11px', boxSizing: 'border-box', border: '1px solid #cbd5e1', borderRadius: '6px', fontSize: '14px', outline: 'none' }}
                 />
               </div>
 
-              <button type="submit" style={{ width: '100%', padding: '12px', background: '#16a34a', color: 'white', border: 'none', borderRadius: '6px', fontWeight: 'bold', cursor: 'pointer', fontSize: '14px' }}>
-                Participar do Sorteio 🚀
+              <button type="submit" disabled={carregando} style={{ width: '100%', padding: '12px', background: '#16a34a', color: 'white', border: 'none', borderRadius: '6px', fontWeight: 'bold', cursor: 'pointer', fontSize: '14px', opacity: carregando ? 0.7 : 1 }}>
+                {carregando ? "Cadastrando na Nuvem..." : "Participar do Sorteio 🚀"}
               </button>
             </form>
           </div>
 
-          {/* LISTA DE INSCRITOS */}
+          {/* LISTA EM TEMPO REAL */}
           <div style={{ background: '#fff', padding: '25px', borderRadius: '12px', boxShadow: '0 2px 4px rgba(0,0,0,0.02)', borderLeft: '4px solid #ca8a04' }}>
-            <h3 style={{ marginTop: 0, color: '#1e3a8a', fontSize: '16px' }}>Voluntários Inscritos ({participantes.length})</h3>
+            <h3 style={{ marginTop: 0, color: '#1e3a8a', fontSize: '16px' }}>Cidadãos Inscritos ({participantes.length})</h3>
             
             {participantes.length === 0 ? (
-              <p style={{ color: '#94a3b8', fontSize: '13px', fontStyle: 'italic' }}>Nenhum participante cadastrado ainda.</p>
+              <p style={{ color: '#94a3b8', fontSize: '13px', fontStyle: 'italic' }}>Aguardando inscrições...</p>
             ) : (
-              <ul style={{ listStyle: 'none', padding: 0, margin: 0 }}>
+              <ul style={{ listStyle: 'none', padding: 0, margin: 0, maxHeight: '250px', overflowY: 'auto' }}>
                 {participantes.map(p => {
                   const foiSorteado = vencedor !== null && vencedor.id === p.id;
                   
@@ -184,9 +210,9 @@ export function App() {
       ) : (
         /* TELA DO ADMINISTRADOR */
         <div style={{ background: '#fff', padding: '30px', borderRadius: '12px', textAlign: 'center', boxShadow: '0 2px 4px rgba(0,0,0,0.02)', borderLeft: '4px solid #dc2626' }}>
-          <span style={{ background: '#fee2e2', color: '#991b1b', padding: '4px 10px', borderRadius: '20px', fontSize: '11px', fontWeight: 'bold' }}>Área Restrita — Organizador</span>
-          <h3 style={{ color: '#1e3a8a', marginTop: '15px' }}>Painel Oficial de Sorteio</h3>
-          <p style={{ fontSize: '13px', color: '#64748b' }}>Total de cidadãos/voluntários concorrendo: <strong>{participantes.length}</strong></p>
+          <span style={{ background: '#fee2e2', color: '#991b1b', padding: '4px 10px', borderRadius: '20px', fontSize: '11px', fontWeight: 'bold' }}>Painel do Organizador — Ao Vivo</span>
+          <h3 style={{ color: '#1e3a8a', marginTop: '15px' }}>Central de Sorteio</h3>
+          <p style={{ fontSize: '13px', color: '#64748b' }}>Total sincronizado na nuvem: <strong>{participantes.length} pessoas</strong></p>
 
           <button 
             onClick={realizarSorteio} 
@@ -210,7 +236,7 @@ export function App() {
         </div>
       )}
 
-      {/* RODAPÉ INSTITUCIONAL */}
+      {/* RODAPÉ */}
       <div style={{ textAlign: 'center', marginTop: '30px', fontSize: '11px', color: '#94a3b8' }}>
         Prefeitura Municipal de São João do Polêsine — RS
       </div>
